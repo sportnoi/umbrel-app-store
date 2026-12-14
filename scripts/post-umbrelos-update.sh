@@ -77,8 +77,12 @@ else
   [ -f /etc/systemd/system/local-registry.service ] \
     && say "   unit file: present" || say "   unit file: MISSING"
 fi
-say "   enabled: $(systemctl is-enabled local-registry 2>&1)"
-say "   active:  $(systemctl is-active local-registry 2>&1)"
+REG_EN=$(systemctl is-enabled local-registry 2>&1 || true)
+REG_AC=$(systemctl is-active local-registry 2>&1 || true)
+say "   enabled: $REG_EN"
+say "   active:  $REG_AC"
+[ "$REG_EN" = "enabled" ] || note_manual "registry unit not enabled ($REG_EN) - run this script without --check to restore it"
+[ "$REG_AC" = "active" ]  || note_manual "registry not running ($REG_AC) - run this script without --check to restore it"
 
 i=0; CATALOG=''
 while [ $i -lt 20 ]; do
@@ -126,11 +130,18 @@ UNIT
   systemctl daemon-reload
   systemctl enable --now finance-casa-backup.timer >/dev/null 2>&1 || true
 fi
-say "   enabled: $(systemctl is-enabled finance-casa-backup.timer 2>&1)"
+BAK_EN=$(systemctl is-enabled finance-casa-backup.timer 2>&1 || true)
+say "   enabled: $BAK_EN"
 say "   next run: $(systemctl show finance-casa-backup.timer -p NextElapseUSecRealtime --value 2>/dev/null)"
+# The timer is the silent failure: nothing else reports that it is gone, so it
+# must reach the summary rather than only the body of the report.
+[ "$BAK_EN" = "enabled" ] || note_manual "nightly backup timer not enabled ($BAK_EN) - NOTHING is scheduled; run this script without --check to restore it"
 LATEST=$(ls -1t /home/umbrel/backups/finance-casa/*.gz 2>/dev/null | head -1)
 if [ -n "$LATEST" ]; then
   say "   newest backup: $(basename "$LATEST") ($(date -r "$LATEST" '+%Y-%m-%d %H:%M'))"
+  if [ -n "$(find "$LATEST" -mtime +2 2>/dev/null)" ]; then
+    note_manual "newest backup is more than 2 days old - check: journalctl -u finance-casa-backup -n 30 --no-pager"
+  fi
 else
   say "   newest backup: NONE FOUND"
   note_manual "no backup files - run: sudo systemctl start finance-casa-backup.service"
