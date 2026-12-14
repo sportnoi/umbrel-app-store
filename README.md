@@ -537,6 +537,52 @@ its own copy of the compose file at install time and only an update regenerates
 it. And as with any release here: **never re-point a tag that has already been
 published.** Move to the next version instead.
 
+## Recovering from an umbrelOS update
+
+umbrelOS manages its own root filesystem and **replaces it on update**, so
+everything placed under `/etc` and `/root` is gone afterwards. `/home/umbrel`
+survives, so `registry-data`, `finance.db` and existing backups are intact —
+only the wiring is lost.
+
+```sh
+sudo sh /home/umbrel/scripts/post-umbrelos-update.sh          # repair
+sudo sh /home/umbrel/scripts/post-umbrelos-update.sh --check  # report only
+```
+
+Idempotent, so run it whenever anything is in doubt. It exits non-zero and
+lists what still needs a human.
+
+| What the update deletes | How it shows up |
+|---|---|
+| `/etc/systemd/system/local-registry.service` | `Unit local-registry.service not found`, then every app update fails with `connection refused` on `localhost:5000` |
+| `/etc/systemd/system/finance-casa-backup.{service,timer}` | **nothing at all** — the nightly backup simply stops running |
+| `/root/.docker/config.json` | `sudo docker pull` from GHCR fails with `unauthorized` |
+
+The backup timer is the dangerous one, because its failure is silent. A
+registry that is missing announces itself at the next release; a backup that
+stopped three weeks ago announces itself only when you need the backup. That
+is why the script reports the newest backup's filename and date rather than
+just the timer's state.
+
+The GHCR credential is the confusing one. `sudo docker login` writes to
+`/root/.docker/config.json`, which is on the OS partition, so after an update
+root has no credentials. An image already in the local cache still pulls
+("up to date", no auth needed), while the new tag you actually want fails with
+`unauthorized` — which reads as "that tag does not exist" when in fact the
+credential is simply gone. Check the registry, not the tag:
+
+```sh
+# Did the workflow publish it? (needs read:packages on the token)
+curl -s -u sportnoi:$GHCR_PAT \
+  "https://ghcr.io/token?scope=repository:sportnoi/home-finance-tracker-backend:pull&service=ghcr.io"
+```
+
+The script cannot re-run `docker login` for you — that needs the PAT — so it
+reports the missing credential and tells you the command.
+
+Keep the script at `/home/umbrel/scripts/`, not in the store clone under
+`app-stores/`, which is overwritten on every store refresh.
+
 ## Adding another app to this store
 
 **[ONBOARDING-A-NEW-APP.md](ONBOARDING-A-NEW-APP.md)** is a prompt to hand to an
