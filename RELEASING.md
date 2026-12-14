@@ -39,6 +39,25 @@ If the registry is down:
 sudo systemctl restart local-registry
 ```
 
+If that says **`Unit local-registry.service not found`**, the unit has been
+deleted rather than stopped. An umbrelOS update replaces the OS partition and
+takes `/etc/systemd/system/` with it. Reinstall it:
+
+```sh
+sudo sh /home/umbrel/scripts/post-umbrelos-update.sh
+```
+
+That script restores every piece an update deletes, not just this one — see
+[Recovering from an umbrelOS update](README.md#recovering-from-an-umbrelos-update).
+`/home/umbrel` survives, so `registry-data`, the database and existing backups
+are intact; only the wiring is lost. Keep a copy at `/home/umbrel/scripts/`
+rather than running it from the store clone under `app-stores/`, which is
+overwritten on every store refresh.
+
+**Check this after every umbrelOS update, not just when a release fails.** A
+missing registry is invisible until the moment umbreld pulls, which is after
+it has already removed every app container.
+
 > **The registry going down is the single most damaging failure in this
 > process.** umbreld stops and removes every app container *before* it pulls, so
 > a registry that is unreachable at that moment leaves the app with nothing
@@ -179,8 +198,10 @@ Known error signatures:
 
 | Symptom | Cause |
 |---|---|
-| `401 unauthorized` from ghcr.io | GHCR PAT missing or expired |
+| `401 unauthorized` / `unauthorized` on a manifest HEAD from ghcr.io | root's credentials are gone — `/root/.docker/config.json` is on the OS partition. An older tag can still succeed from the local image cache while a new one fails, so this looks tag-specific when it is not. `sudo docker login ghcr.io -u sportnoi` |
 | `connection refused` on `localhost:5000` | local registry down — `sudo systemctl restart local-registry`, then re-run the update |
+| `Unit local-registry.service not found` | the unit was deleted, almost certainly by an umbrelOS update — `sudo sh /home/umbrel/scripts/post-umbrelos-update.sh` |
+| `context deadline exceeded while awaiting headers` from ghcr.io | the host cannot reach GHCR: DNS or egress, not auth (that would be `401`). Check `getent hosts ghcr.io`, then compare `curl -4 https://ghcr.io/v2/` against plain `curl` — if only `-4` answers, the host is resolving AAAA records with no working IPv6 route |
 | `manifest unknown` | images not mirrored for this version yet |
 | `container ... is unhealthy` within a second | backend exited — usually `/data` not writable |
 | No containers at all, stuck mid-update | `.env` unreadable by uid 1000 |

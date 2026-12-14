@@ -4,7 +4,7 @@ name: Finance Casa
 tagline: Self-hosted home finance tracking, with a Telegram bot for quick entry
 category: finance
 icon: https://raw.githubusercontent.com/sportnoi/umbrel-app-store/main/finance-casa/icon.svg
-version: "1.4.0"
+version: "1.4.2"
 port: 3333
 description: >-
   Finance Casa is a self-hosted home finance tracker that keeps your household's
@@ -41,42 +41,35 @@ gallery:
   - https://raw.githubusercontent.com/sportnoi/umbrel-app-store/main/finance-casa/gallery/2.jpg
   - https://raw.githubusercontent.com/sportnoi/umbrel-app-store/main/finance-casa/gallery/3.jpg
 releaseNotes: >-
-  Investments are money moved, not money spent — and each account can now
-  record what you put into it.
+  The app no longer freezes when one query is slow, and long forms can reach
+  their Save button.
 
 
-  - The savings rate ran backwards: every contribution lowered it by exactly
-    the amount saved, because investments were counted as spending while also
-    being counted separately as contributions. They are excluded now. The
-    pay-cycle budget still counts them, deliberately — a contribution really
-    has left your cash before payday.
+  - One slow request used to stop everything. The server handled exactly one
+    request at a time, and the dashboard asks for expenses, income, categories
+    and the budget summary all at once — so they queued, and each one's time
+    included the wait for everything ahead of it. On a box short of memory the
+    largest query can take tens of seconds, which turned "one panel is slow"
+    into "the whole app is frozen". Worse, a request stalled on a half-open
+    connection blocked every other request behind it with no time limit. Each
+    request now gets its own thread.
 
-  - "Registrar aporte" on an investment account writes one expense that feeds
-    four figures: the account's cost basis, the month's contribution when it
-    closes, the FI model, and the Sankey.
+  - A write that has to wait for the database now waits ten seconds instead of
+    five before giving up. A single insert was measured at over ten seconds on
+    a box with memory nearly full, and a write that gave up returned an error
+    that lost the expense you had just typed.
 
-  - Ganancia / Perdida reported your whole portfolio as profit whenever the
-    cost basis was unset, because an empty field read as zero invested. It now
-    says when it cannot answer, and scopes the gain to the accounts that can.
+  - Every dialog scrolls, with its buttons pinned to the bottom. On a laptop
+    screen or a phone the taller forms ran off the end and Save could not be
+    reached at all.
 
-  - Expenses can be marked as investments from the web app. Previously only
-    the Telegram bot could set that flag.
-
-  - New expenses default to private on the web form, matching what the Telegram
-    bot already did. The one-off backfill script that used to set the investment
-    flag after the fact is gone; the flag is set at entry now.
-
-  - Each account shows the date of the balance it is quoting, so a figure from
-    months ago no longer reads like today's.
-
-  - The Gastos table gets the full page width, which on a wide monitor was
-    capped at 1280px and cut off the amount column and the row buttons.
+  - An automatic payment dated on pay day now counts against the cycle that is
+    closing rather than the one starting. A direct debit that lands the same
+    day you are paid belongs to the month it was budgeted in.
 
 
-  Schema: two columns added to wealth_accounts, applied on first start.
-  Existing accounts behave exactly as before until you link a category.
-  Back up before updating.
-
+  No database changes in this release, so nothing is migrated on first start.
+  A backup before updating is still the habit worth keeping.
 dependencies: []
 path: ""
 torOnly: false
